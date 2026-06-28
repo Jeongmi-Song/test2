@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<!--
+  =====================================================================
+  송프렌즈(SongFriend) - 영어 학습 웹앱 MVP
+  =====================================================================
+  ⚠️  이 앱은 학습용 MVP이며, Gemini API 키 사용량에 따라 비용이 발생할 수 있습니다.
+  ⚠️  API 키, 학생 데이터 등은 Gemini API 호출 외에 어떤 외부 서버로도 전송되지 않습니다.
+
+  🎵 실행 방법 (마이크 사용을 위해 로컬 서버 필요):
+     터미널에서 아래 중 하나를 실행한 뒤 http://localhost:8000 접속하세요.
+       - npx serve .
+       - python3 -m http.server 8000
+
+  =====================================================================
+  선생님께: 아래 SONGS 데이터를 직접 채워주세요!
+  =====================================================================
+  keyExpressions 에는 노래에서 직접 고른 핵심 표현만 넣으세요.
+  (가사 전체 X — 짧은 구절 5~8개만, 각 15단어 미만)
+  =====================================================================
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>송프렌즈 🎵 SongFriend</title>
+  <style>
+    /* ===== 리셋 & 기본 ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary: #FF6B6B;
+      --primary-light: #FFE5E5;
+      --secondary: #4ECDC4;
+      --secondary-light: #E0FAF8;
+      --accent: #FFD93D;
+      --accent2: #C77DFF;
+      --bg: #FFF9F0;
+      --card-bg: #FFFFFF;
+      --text: #2D2D2D;
+      --text-muted: #777;
+      --border-r: 20px;
+      --shadow: 0 4px 20px rgba(0,0,0,0.10);
+      --transition: 0.3s ease;
+    }
+    html, body {
+      min-height: 100vh;
+      font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      font-size: 18px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* ===== 화면 전환 ===== */
+    .screen {
+      display: none;
+      min-height: 100vh;
+      padding: 24px 16px 40px;
+      animation: fadeIn 0.4s ease;
+    }
+    .screen.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+    /* ===== 공통 요소 ===== */
+    .container { max-width: 680px; margin: 0 auto; }
+    h1 { font-size: 2rem; color: var(--primary); font-weight: 900; }
+    h2 { font-size: 1.4rem; font-weight: 800; color: var(--text); margin-bottom: 16px; }
+    h3 { font-size: 1.1rem; font-weight: 700; }
+    p { line-height: 1.7; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 16px 28px;
+      border: none;
+      border-radius: var(--border-r);
+      font-size: 1.1rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform var(--transition), box-shadow var(--transition), opacity var(--transition);
+      text-align: center;
+      min-height: 56px;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.15); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-secondary { background: var(--secondary); color: #fff; }
+    .btn-accent { background: var(--accent); color: var(--text); }
+    .btn-ghost { background: transparent; color: var(--primary); border: 2px solid var(--primary); }
+    .btn-sm { padding: 8px 16px; font-size: 0.9rem; min-height: 40px; border-radius: 12px; }
+
+    .input-field {
+      width: 100%;
+      padding: 14px 16px;
+      border: 2px solid #E0D6C8;
+      border-radius: 14px;
+      font-size: 1rem;
+      background: var(--card-bg);
+      color: var(--text);
+      transition: border-color var(--transition);
+      outline: none;
+    }
+    .input-field:focus { border-color: var(--primary); }
+    label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 0.95rem; }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: var(--border-r);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .badge-easy { background: #D4EDDA; color: #155724; }
+    .badge-normal { background: #FFF3CD; color: #856404; }
+    .badge-hard { background: #F8D7DA; color: #721C24; }
+
+    /* ===== 화면 A: 시작 ===== */
+    #screen-start {
+      background: linear-gradient(160deg, #FFF0F0 0%, #E8FFFE 100%);
+    }
+    .start-header {
+      text-align: center;
+      padding: 32px 0 24px;
+    }
+    .start-logo {
+      font-size: 3.5rem;
+      display: block;
+      margin-bottom: 8px;
+      animation: bounce 2s infinite;
+    }
+    @keyframes bounce {
+      0%,100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+    .start-title { font-size: 2.4rem; }
+    .start-subtitle { color: var(--text-muted); font-size: 1rem; margin-top: 6px; }
+    .start-song-name {
+      display: inline-block;
+      background: var(--accent);
+      color: var(--text);
+      font-size: 1rem;
+      font-weight: 800;
+      padding: 6px 18px;
+      border-radius: 999px;
+      margin-top: 10px;
+    }
+    .form-section { margin-bottom: 20px; }
+    .difficulty-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .diff-btn {
+      padding: 18px 8px;
+      border: 3px solid #E0D6C8;
+      border-radius: 16px;
+      background: var(--card-bg);
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all var(--transition);
+      text-align: center;
+    }
+    .diff-btn:hover { transform: translateY(-2px); }
+    .diff-btn.selected.easy { border-color: #28A745; background: #D4EDDA; }
+    .diff-btn.selected.normal { border-color: #FFC107; background: #FFF3CD; }
+    .diff-btn.selected.hard { border-color: var(--primary); background: var(--primary-light); }
+    .diff-btn .diff-icon { font-size: 1.8rem; display: block; margin-bottom: 4px; }
+    .api-info { font-size: 0.82rem; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+
+    /* ===== 화면 B: 듣기 & 표현 ===== */
+    .screen-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .screen-back {
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 8px;
+      transition: background var(--transition);
+      min-height: unset;
+    }
+    .screen-back:hover { background: rgba(0,0,0,0.06); }
+    .youtube-wrap {
+      position: relative;
+      padding-bottom: 56.25%;
+      height: 0;
+      overflow: hidden;
+      border-radius: 16px;
+      background: #000;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+    .youtube-wrap iframe {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      border: none;
+    }
+    .expressions-label {
+      font-weight: 800;
+      font-size: 1rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .expressions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .expr-card {
+      background: var(--card-bg);
+      border-radius: 16px;
+      padding: 16px 12px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: transform var(--transition), box-shadow var(--transition);
+      text-align: center;
+      border: 2px solid transparent;
+      user-select: none;
+    }
+    .expr-card:hover { transform: scale(1.04); box-shadow: 0 6px 24px rgba(0,0,0,0.13); }
+    .expr-card:active { transform: scale(0.97); }
+    .expr-card.tapped { border-color: var(--secondary); background: var(--secondary-light); }
+    .expr-emoji { font-size: 2rem; display: block; margin-bottom: 6px; }
+    .expr-en { font-weight: 800; font-size: 0.95rem; color: var(--text); display: block; margin-bottom: 4px; }
+    .expr-ko { font-size: 0.85rem; color: var(--text-muted); }
+    .expr-hint { font-size: 0.78rem; color: var(--secondary); margin-top: 4px; }
+
+    /* ===== 화면 C: 채팅 ===== */
+    #screen-chat { display: none; flex-direction: column; }
+    #screen-chat.active { display: flex; }
+    .chat-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .friendy-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--secondary), var(--accent2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      flex-shrink: 0;
+    }
+    .chat-meta h3 { font-size: 1.05rem; }
+    .chat-meta p { font-size: 0.83rem; color: var(--text-muted); }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 4px 0 16px;
+      min-height: 320px;
+      max-height: 45vh;
+    }
+    .msg-row { display: flex; align-items: flex-end; gap: 8px; }
+    .msg-row.user { flex-direction: row-reverse; }
+    .msg-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--secondary), var(--accent2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+    .msg-bubble {
+      max-width: 72%;
+      padding: 12px 16px;
+      border-radius: 18px;
+      line-height: 1.6;
+      font-size: 0.95rem;
+      position: relative;
+    }
+    .msg-row.ai .msg-bubble {
+      background: var(--card-bg);
+      border-bottom-left-radius: 4px;
+      box-shadow: var(--shadow);
+    }
+    .msg-row.user .msg-bubble {
+      background: var(--primary);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg-tts {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 2px 4px;
+      border-radius: 6px;
+      margin-left: 4px;
+      opacity: 0.7;
+      transition: opacity var(--transition);
+      vertical-align: middle;
+    }
+    .msg-tts:hover { opacity: 1; }
+    .chat-typing {
+      display: flex;
+      gap: 5px;
+      padding: 12px 16px;
+      background: var(--card-bg);
+      border-radius: 18px;
+      border-bottom-left-radius: 4px;
+      width: fit-content;
+      box-shadow: var(--shadow);
+    }
+    .typing-dot {
+      width: 8px; height: 8px;
+      background: var(--text-muted);
+      border-radius: 50%;
+      animation: typingBounce 1.2s infinite;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingBounce {
+      0%,80%,100% { transform: translateY(0); }
+      40% { transform: translateY(-6px); }
+    }
+    .chat-input-area {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      margin-top: 8px;
+    }
+    .chat-input {
+      flex: 1;
+      padding: 14px 16px;
+      border: 2px solid #E0D6C8;
+      border-radius: 20px;
+      font-size: 1rem;
+      outline: none;
+      resize: none;
+      font-family: inherit;
+      min-height: 52px;
+      max-height: 120px;
+      line-height: 1.5;
+      transition: border-color var(--transition);
+    }
+    .chat-input:focus { border-color: var(--primary); }
+    .chat-send {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      font-size: 1.3rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform var(--transition), background var(--transition);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .chat-send:hover { transform: scale(1.08); background: #e05555; }
+    .chat-send:disabled { background: #ccc; cursor: not-allowed; transform: none; }
+    .chat-error {
+      background: #FFF3CD;
+      border: 1px solid #FFD75E;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      color: #856404;
+      display: none;
+      margin-bottom: 8px;
+    }
+    .chat-next-btn { margin-top: 16px; display: none; }
+
+    /* ===== 화면 D: 말하기 ===== */
+    .speaking-card {
+      background: linear-gradient(135deg, var(--primary-light), var(--secondary-light));
+      border-radius: var(--border-r);
+      padding: 28px;
+      text-align: center;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+    .speaking-emoji { font-size: 2.8rem; display: block; margin-bottom: 10px; }
+    .speaking-en {
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 6px;
+      line-height: 1.3;
+    }
+    .speaking-ko { font-size: 1rem; color: var(--text-muted); }
+    .progress-track {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .progress-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: #E0D6C8;
+      transition: background var(--transition), transform var(--transition);
+    }
+    .progress-dot.done { background: var(--accent); transform: scale(1.2); }
+    .progress-dot.current { background: var(--primary); transform: scale(1.3); }
+    .mic-btn {
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      font-size: 2.4rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 16px;
+      box-shadow: 0 4px 20px rgba(255,107,107,0.4);
+      transition: transform var(--transition), background var(--transition), box-shadow var(--transition);
+    }
+    .mic-btn:hover { transform: scale(1.06); }
+    .mic-btn.listening {
+      background: #e05555;
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(255,107,107,0.5); }
+      50% { box-shadow: 0 0 0 18px rgba(255,107,107,0); }
+    }
+    .mic-label { text-align: center; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 16px; }
+    .recognized-box {
+      background: var(--card-bg);
+      border-radius: 14px;
+      padding: 14px 18px;
+      min-height: 56px;
+      font-size: 1rem;
+      border: 2px dashed #E0D6C8;
+      color: var(--text);
+      text-align: center;
+      margin-bottom: 16px;
+      transition: border-color var(--transition);
+    }
+    .recognized-box.has-text { border-color: var(--secondary); }
+    .feedback-box {
+      background: var(--secondary-light);
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      display: none;
+      margin-bottom: 16px;
+      border-left: 4px solid var(--secondary);
+    }
+    .star-counter {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 20px;
+    }
+    .star-pop {
+      animation: starPop 0.5s ease;
+    }
+    @keyframes starPop {
+      0% { transform: scale(0); }
+      70% { transform: scale(1.3); }
+      100% { transform: scale(1); }
+    }
+    .no-mic-notice {
+      background: #FFF3CD;
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 0.9rem;
+      border: 1px solid #FFD75E;
+      display: none;
+    }
+
+    /* ===== 화면 E: 결과 ===== */
+    #screen-result {
+      background: linear-gradient(160deg, #FFF9E6 0%, #E8FFFE 100%);
+    }
+    .result-header { text-align: center; padding: 24px 0; }
+    .result-stars {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+    .big-stars {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 20px 0;
+    }
+    .big-star {
+      font-size: 2.5rem;
+      animation: starAppear 0.5s ease forwards;
+      opacity: 0;
+    }
+    @keyframes starAppear {
+      0% { opacity: 0; transform: scale(0) rotate(-30deg); }
+      70% { transform: scale(1.2) rotate(5deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0); }
+    }
+    .result-msg {
+      font-size: 1.3rem;
+      font-weight: 800;
+      text-align: center;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .result-sub {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin-bottom: 28px;
+    }
+    .review-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+    .review-item {
+      background: var(--card-bg);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: var(--shadow);
+    }
+    .review-emoji { font-size: 1.8rem; flex-shrink: 0; }
+    .review-en { font-weight: 800; font-size: 1rem; }
+    .review-ko { font-size: 0.85rem; color: var(--text-muted); }
+
+    /* ===== 로딩 스피너 ===== */
+    .spinner {
+      width: 24px; height: 24px;
+      border: 3px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ===== 반응형 ===== */
+    @media (max-width: 480px) {
+      .start-title { font-size: 1.9rem; }
+      .expressions-grid { grid-template-columns: repeat(2, 1fr); }
+      .chat-messages { max-height: 38vh; }
+      h1 { font-size: 1.6rem; }
+    }
+
+    /* ===== 스크롤바 ===== */
+    .chat-messages::-webkit-scrollbar { width: 4px; }
+    .chat-messages::-webkit-scrollbar-thumb { background: #DDD; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- ==================== 화면 A: 시작 ==================== -->
+<div id="screen-start" class="screen active">
+  <div class="container">
+    <div class="start-header">
+      <span class="start-logo">🎵</span>
+      <h1 class="start-title">송프렌즈</h1>
+      <p style="color:var(--text-muted); font-size:1rem;">SongFriend · 노래로 배우는 영어</p>
+      <div id="start-song-badge" class="start-song-name">🎶 노래 제목</div>
+    </div>
+
+    <div class="form-section">
+      <label for="nickname-input">나의 별명 (닉네임)</label>
+      <input id="nickname-input" class="input-field" type="text"
+             placeholder="예: 별님, 호랑이, 하늘이"
+             maxlength="12" autocomplete="off" />
+    </div>
+
+    <div class="form-section">
+      <label>난이도 선택</label>
+      <div class="difficulty-grid">
+        <button class="diff-btn easy" data-diff="easy" onclick="selectDiff(this)">
+          <span class="diff-icon">🌱</span>쉬움
+        </button>
+        <button class="diff-btn normal selected normal" data-diff="normal" onclick="selectDiff(this)">
+          <span class="diff-icon">⭐</span>보통
+        </button>
+        <button class="diff-btn hard" data-diff="hard" onclick="selectDiff(this)">
+          <span class="diff-icon">🔥</span>도전
+        </button>
+      </div>
+    </div>
+
+    <div class="form-section" id="api-key-section">
+      <label for="api-key-input">Gemini API 키</label>
+      <input id="api-key-input" class="input-field" type="password"
+             placeholder="AIza..." autocomplete="off" />
+      <p class="api-info">🔒 이 키는 이 기기에만 저장돼요. 다른 사람과 공유하지 마세요.<br>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener"
+           style="color:var(--primary);">Google AI Studio에서 무료로 발급받기 →</a>
+      </p>
+    </div>
+
+    <div id="start-error" style="color:var(--primary); font-size:0.9rem; margin-bottom:12px; display:none;"></div>
+
+    <button class="btn btn-primary" onclick="startApp()">
+      <span>시작하기 🚀</span>
+    </button>
+  </div>
+</div>
+
+<!-- ==================== 화면 B: 듣기 & 핵심 표현 ==================== -->
+<div id="screen-listen" class="screen">
+  <div class="container">
+    <div class="screen-header">
+      <button class="screen-back btn" onclick="goTo('start')">←</button>
+      <div>
+        <h2 id="listen-title" style="margin-bottom:2px;">🎵 노래 제목</h2>
+        <span id="listen-badge" class="badge badge-normal">보통</span>
+      </div>
+    </div>
+
+    <div class="youtube-wrap">
+      <iframe id="youtube-iframe" allowfullscreen
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
+      </iframe>
+    </div>
+
+    <p class="expressions-label">📚 오늘의 핵심 표현 <span style="font-size:0.8rem;">(카드를 탭하면 발음을 들을 수 있어요!)</span></p>
+    <div id="expressions-grid" class="expressions-grid"></div>
+
+    <button class="btn btn-primary" onclick="goTo('chat')">
+      🤖 AI 친구 프렌디랑 얘기하기
+    </button>
+  </div>
+</div>
+
+<!-- ==================== 화면 C: AI 채팅 ==================== -->
+<div id="screen-chat" class="screen">
+  <div class="container" style="display:flex; flex-direction:column; min-height:calc(100vh - 64px);">
+    <div class="chat-header">
+      <button class="screen-back btn" onclick="goTo('listen')">←</button>
+      <div class="friendy-avatar">🤖</div>
+      <div class="chat-meta">
+        <h3>프렌디 (Friendy)</h3>
+        <p>AI 영어 친구</p>
+      </div>
+      <span id="chat-badge" class="badge badge-normal" style="margin-left:auto;">보통</span>
+    </div>
+
+    <div id="chat-messages" class="chat-messages"></div>
+
+    <div id="chat-error" class="chat-error">
+      ⚠️ 잠시 후 다시 시도해볼까? (Let's try again in a moment!)
+    </div>
+
+    <div class="chat-input-area">
+      <textarea id="chat-input" class="chat-input" rows="1"
+        placeholder="영어 또는 한글로 답해봐요... (Press Enter to send)"
+        onkeydown="chatKeydown(event)"></textarea>
+      <button id="chat-send-btn" class="chat-send" onclick="sendChat()">➤</button>
+    </div>
+
+    <div id="turn-counter" style="text-align:center; font-size:0.83rem; color:var(--text-muted); margin-top:8px;"></div>
+
+    <button id="chat-next-btn" class="btn btn-secondary chat-next-btn" onclick="goTo('speaking')">
+      🎤 말하기 연습하러 가기!
+    </button>
+  </div>
+</div>
+
+<!-- ==================== 화면 D: 말하기 연습 ==================== -->
+<div id="screen-speaking" class="screen">
+  <div class="container">
+    <div class="screen-header">
+      <button class="screen-back btn" onclick="goTo('chat')">←</button>
+      <h2>🎤 말하기 연습</h2>
+    </div>
+
+    <div class="star-counter">
+      <span id="star-display">⭐</span>
+      <span id="star-count">0</span>개 별 모음!
+    </div>
+
+    <div class="progress-track" id="progress-track"></div>
+
+    <div class="speaking-card">
+      <span id="sp-emoji" class="speaking-emoji">🎈</span>
+      <div id="sp-en" class="speaking-en">표현이 여기 나와요</div>
+      <div id="sp-ko" class="speaking-ko">한글 뜻</div>
+    </div>
+
+    <p style="text-align:center; font-size:0.95rem; color:var(--text-muted); margin-bottom:14px;">
+      👆 이 표현을 소리 내어 말해보세요!
+    </p>
+
+    <button id="mic-btn" class="mic-btn" onclick="startListening()">🎙️</button>
+    <p id="mic-label" class="mic-label">버튼을 누르고 말해보세요</p>
+
+    <div id="recognized-box" class="recognized-box">
+      <span style="color:var(--text-muted);">여기에 인식된 말이 나타나요...</span>
+    </div>
+
+    <div id="feedback-box" class="feedback-box"></div>
+
+    <div id="no-mic-notice" class="no-mic-notice">
+      🙏 Chrome 브라우저를 사용해주세요. 또한 <code>http://localhost</code> 또는 <code>https://</code>
+      환경에서 실행해야 마이크가 작동해요.<br><br>
+      <strong>터미널에서 실행:</strong><br>
+      <code>npx serve .</code> 또는 <code>python3 -m http.server 8000</code><br>
+      → <code>http://localhost:8000</code> 접속
+    </div>
+
+    <div style="margin-top:16px;">
+      <button id="sp-try-btn" class="btn btn-ghost" onclick="submitSpeech()" style="display:none;">
+        ✅ AI 피드백 받기
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 화면 E: 결과 ==================== -->
+<div id="screen-result" class="screen">
+  <div class="container">
+    <div class="result-header">
+      <span style="font-size:3rem;">🎉</span>
+      <h1 style="margin:10px 0 6px;">오늘도 최고야!</h1>
+      <p class="result-stars">모은 별 <span id="result-star-num">0</span>개</p>
+      <div id="big-stars" class="big-stars"></div>
+    </div>
+
+    <p class="result-msg">오늘 배운 핵심 표현 복습 📚</p>
+    <p class="result-sub">카드를 탭하면 발음을 들을 수 있어요!</p>
+
+    <div id="review-list" class="review-list"></div>
+
+    <p style="text-align:center; font-size:1.2rem; font-weight:800; color:var(--primary); margin-bottom:24px;">
+      오늘도 한 걸음 더! 다음에 또 만나요 🎵
+    </p>
+
+    <button class="btn btn-primary" onclick="resetApp()">
+      🔄 다시 하기 (다음 학생)
+    </button>
+  </div>
+</div>
+
+
+<script>
+// ======================================================================
+// ✏️  선생님이 직접 채워주세요: 노래 & 핵심 표현 데이터
+//     ⚠️  가사 전체 X — 각 표현은 15단어 미만의 짧은 구절만 넣으세요.
+//     ⚠️  youtubeId: 유튜브 URL의 ?v= 뒤에 오는 11자리 코드입니다.
+// ======================================================================
+const SONGS = [
+  {
+    id: "song1",
+    title: "(노래 제목을 채워주세요)",          // 예: "Let It Go"
+    youtubeId: "dQw4w9WgXcQ",                 // 예: "etAIpkdhU9Q" (공식 영상 ID)
+    keyExpressions: [
+      { en: "(표현1을 채워주세요)",  ko: "(한글 뜻1)",  emoji: "🎈" },
+      { en: "(표현2를 채워주세요)",  ko: "(한글 뜻2)",  emoji: "✨" },
+      { en: "(표현3을 채워주세요)",  ko: "(한글 뜻3)",  emoji: "🌟" },
+      { en: "(표현4를 채워주세요)",  ko: "(한글 뜻4)",  emoji: "🎵" },
+      { en: "(표현5를 채워주세요)",  ko: "(한글 뜻5)",  emoji: "💪" }
+      // 필요하면 6~8번째 표현을 같은 형식으로 추가하세요.
+    ]
+  }
+  // 곡을 추가하려면 위 블록을 복사하여 쉼표로 구분해 여기에 붙여넣으세요.
+];
+// ======================================================================
+
+// ---- 앱 상태 ----
+const state = {
+  song: null,
+  nickname: '',
+  difficulty: 'normal',
+  apiKey: '',
+  chatHistory: [],
+  chatTurns: 0,
+  MAX_TURNS: 6,
+  stars: 0,
+  spIndex: 0,
+  recognized: '',
+  recognition: null,
+  listening: false,
+  feedbackLoading: false
+};
+
+const STORAGE_KEY_API  = 'songfriend_apikey';
+const STORAGE_KEY_PROG = 'songfriend_progress';
+
+// ---- 난이도 라벨 ----
+const DIFF_LABEL = { easy: '쉬움 🌱', normal: '보통 ⭐', hard: '도전 🔥' };
+const DIFF_BADGE = { easy: 'badge-easy', normal: 'badge-normal', hard: 'badge-hard' };
+
+// ======================================================================
+// 화면 전환
+// ======================================================================
+function goTo(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + screenId).classList.add('active');
+  window.scrollTo(0, 0);
+  if (screenId === 'listen') initListen();
+  if (screenId === 'chat')    initChat();
+  if (screenId === 'speaking') initSpeaking();
+  if (screenId === 'result')  initResult();
+}
+
+// ======================================================================
+// 화면 A: 시작
+// ======================================================================
+function init() {
+  state.song = SONGS[0];
+  document.getElementById('start-song-badge').textContent = '🎶 ' + state.song.title;
+
+  const savedKey = localStorage.getItem(STORAGE_KEY_API) || '';
+  if (savedKey) {
+    state.apiKey = savedKey;
+    document.getElementById('api-key-section').style.display = 'none';
+  }
+
+  const savedDiff = (() => {
+    try {
+      const prog = JSON.parse(localStorage.getItem(STORAGE_KEY_PROG) || '{}');
+      return prog.__last_difficulty__ || null;
+    } catch { return null; }
+  })();
+  if (savedDiff) {
+    state.difficulty = savedDiff;
+    document.querySelectorAll('.diff-btn').forEach(b => {
+      b.classList.remove('selected');
+      if (b.dataset.diff === savedDiff) b.classList.add('selected', savedDiff);
+    });
+  }
+}
+
+function selectDiff(btn) {
+  document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('selected','easy','normal','hard'));
+  btn.classList.add('selected', btn.dataset.diff);
+  state.difficulty = btn.dataset.diff;
+}
+
+function startApp() {
+  const nick = document.getElementById('nickname-input').value.trim();
+  const errEl = document.getElementById('start-error');
+  errEl.style.display = 'none';
+
+  if (!nick) { errEl.textContent = '닉네임을 입력해줘요!'; errEl.style.display = 'block'; return; }
+
+  let apiKey = state.apiKey;
+  if (!apiKey) {
+    apiKey = document.getElementById('api-key-input').value.trim();
+    if (!apiKey) { errEl.textContent = 'Gemini API 키를 입력해줘요!'; errEl.style.display = 'block'; return; }
+    localStorage.setItem(STORAGE_KEY_API, apiKey);
+    state.apiKey = apiKey;
+    document.getElementById('api-key-section').style.display = 'none';
+  }
+
+  state.nickname = nick;
+  state.stars = 0;
+  state.chatHistory = [];
+  state.chatTurns = 0;
+  state.spIndex = 0;
+
+  // 진행기록 저장
+  try {
+    const prog = JSON.parse(localStorage.getItem(STORAGE_KEY_PROG) || '{}');
+    if (!prog[nick]) prog[nick] = { stars: 0, lastDifficulty: state.difficulty };
+    prog.__last_difficulty__ = state.difficulty;
+    localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(prog));
+  } catch {}
+
+  goTo('listen');
+}
+
+// ======================================================================
+// 화면 B: 듣기 & 핵심 표현
+// ======================================================================
+function initListen() {
+  const song = state.song;
+  document.getElementById('listen-title').textContent = '🎵 ' + song.title;
+  const badge = document.getElementById('listen-badge');
+  badge.textContent = DIFF_LABEL[state.difficulty];
+  badge.className = 'badge ' + DIFF_BADGE[state.difficulty];
+
+  // 유튜브 embed
+  const iframe = document.getElementById('youtube-iframe');
+  iframe.src = `https://www.youtube.com/embed/${song.youtubeId}`;
+
+  // 핵심 표현 카드
+  const grid = document.getElementById('expressions-grid');
+  grid.innerHTML = '';
+  song.keyExpressions.forEach((expr, i) => {
+    const card = document.createElement('div');
+    card.className = 'expr-card';
+    card.innerHTML = `
+      <span class="expr-emoji">${expr.emoji}</span>
+      <span class="expr-en">${escHtml(expr.en)}</span>
+      <span class="expr-ko">${escHtml(expr.ko)}</span>
+      <span class="expr-hint">🔊 탭해서 들어봐요</span>
+    `;
+    card.addEventListener('click', () => {
+      card.classList.add('tapped');
+      speakText(expr.en);
+      setTimeout(() => card.classList.remove('tapped'), 800);
+    });
+    grid.appendChild(card);
+  });
+}
+
+// ======================================================================
+// 화면 C: AI 채팅
+// ======================================================================
+function initChat() {
+  const badge = document.getElementById('chat-badge');
+  badge.textContent = DIFF_LABEL[state.difficulty];
+  badge.className = 'badge ' + DIFF_BADGE[state.difficulty];
+
+  const msgs = document.getElementById('chat-messages');
+  msgs.innerHTML = '';
+  document.getElementById('chat-next-btn').style.display = 'none';
+  document.getElementById('chat-error').style.display = 'none';
+  document.getElementById('turn-counter').textContent = '';
+
+  if (state.chatHistory.length === 0) {
+    // AI 첫 인사
+    setInputDisabled(true);
+    const typingRow = appendTyping();
+    const openingMsg = buildOpeningPrompt();
+    callFriendy(chatSystemInstruction(), [], openingMsg)
+      .then(reply => {
+        typingRow.remove();
+        appendMsg('ai', reply);
+        state.chatHistory.push({ role: 'user',  parts: [{ text: openingMsg }] });
+        state.chatHistory.push({ role: 'model', parts: [{ text: reply }] });
+        state.chatTurns++;
+        updateTurnCounter();
+        setInputDisabled(false);
+      })
+      .catch(() => {
+        typingRow.remove();
+        showChatError();
+        setInputDisabled(false);
+      });
+  } else {
+    // 이미 대화 중 → 복원
+    state.chatHistory.forEach((msg, i) => {
+      if (i === 0) return; // opening prompt skip
+      if (msg.role === 'model') appendMsg('ai', msg.parts[0].text);
+      else if (i > 1 && msg.role === 'user') appendMsg('user', msg.parts[0].text);
+    });
+    updateTurnCounter();
+    if (state.chatTurns >= state.MAX_TURNS) showNextBtn();
+  }
+}
+
+function buildOpeningPrompt() {
+  return `[SYSTEM] 지금 바로 학생에게 첫 인사를 하고, 노래를 들은 소감을 묻는 짧고 따뜻한 질문 하나를 영어로 해줘. 어려운 단어는 괄호 안에 한글 설명을 붙여줘. 학생 이름은 "${state.nickname}"이야.`;
+}
+
+function chatSystemInstruction() {
+  const song = state.song;
+  const exprList = song.keyExpressions.map(e => `"${e.en}" (${e.ko})`).join(', ');
+  const diffStr = { easy: '쉬움(초등 저학년 수준)', normal: '보통(초등 중학년 수준)', hard: '도전(초등 고학년 수준)' }[state.difficulty];
+  return `너는 한국 초등학생을 위한 친절하고 다정한 영어 친구 '프렌디(Friendy)'야. 학생은 '${song.title}'이라는 노래로 영어를 배우고 있고, 선택한 난이도는 '${diffStr}'야. 오늘의 핵심 표현은: ${exprList}.
+
+- ${diffStr} 수준에 맞는 쉬운 영어 단어와 짧은 문장을 써. 어려운 단어는 괄호 안에 한글 뜻을 같이 적어줘.
+- 한 번에 질문 하나만, 40단어 이내로 짧게.
+- 학생이 틀리거나 단답으로 답해도 절대 혼내지 말고, 먼저 칭찬한 뒤 자연스러운 문장으로 살짝 고쳐서 다시 보여줘.
+- 노래의 느낌·이야기·오늘의 표현·가벼운 일상 대화 외의 주제(개인정보, 실명, 사는 곳, 학교 이름 등)는 절대 묻지 마.
+- 항상 따뜻하고 신나는 톤을 유지해.`;
+}
+
+function chatKeydown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendChat();
+  }
+}
+
+async function sendChat() {
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if (!text || input.disabled) return;
+
+  input.value = '';
+  input.style.height = '';
+  appendMsg('user', text);
+  setInputDisabled(true);
+  document.getElementById('chat-error').style.display = 'none';
+
+  state.chatHistory.push({ role: 'user', parts: [{ text }] });
+
+  const typingRow = appendTyping();
+  try {
+    const reply = await callFriendy(
+      chatSystemInstruction(),
+      state.chatHistory.slice(0, -1),
+      text
+    );
+    typingRow.remove();
+    appendMsg('ai', reply);
+    state.chatHistory.push({ role: 'model', parts: [{ text: reply }] });
+    state.chatTurns++;
+    updateTurnCounter();
+    if (state.chatTurns >= state.MAX_TURNS) showNextBtn();
+  } catch {
+    typingRow.remove();
+    showChatError();
+  } finally {
+    setInputDisabled(false);
+  }
+}
+
+function appendMsg(role, text) {
+  const msgs = document.getElementById('chat-messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + role;
+
+  const avatarHtml = role === 'ai'
+    ? `<div class="msg-avatar">🤖</div>`
+    : `<div class="msg-avatar" style="background:linear-gradient(135deg,var(--primary),var(--accent));">👦</div>`;
+
+  const ttsBtn = role === 'ai'
+    ? `<button class="msg-tts" onclick="speakText(this.dataset.text)" data-text="${escAttr(text)}" title="다시 읽기">🔊</button>`
+    : '';
+
+  row.innerHTML = `${avatarHtml}<div class="msg-bubble">${escHtml(text)}${ttsBtn}</div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+  if (role === 'ai') speakText(text);
+}
+
+function appendTyping() {
+  const msgs = document.getElementById('chat-messages');
+  const row = document.createElement('div');
+  row.className = 'msg-row ai';
+  row.innerHTML = `<div class="msg-avatar">🤖</div>
+    <div class="chat-typing">
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+    </div>`;
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+  return row;
+}
+
+function updateTurnCounter() {
+  const el = document.getElementById('turn-counter');
+  const remaining = Math.max(0, state.MAX_TURNS - state.chatTurns);
+  if (state.chatTurns < state.MAX_TURNS) {
+    el.textContent = `💬 ${remaining}번 더 대화하면 말하기 연습으로 이동해요!`;
+  } else {
+    el.textContent = '🎉 대화 완료! 말하기 연습을 시작해볼까요?';
+  }
+}
+
+function showNextBtn() {
+  document.getElementById('chat-next-btn').style.display = 'block';
+}
+
+function showChatError() {
+  document.getElementById('chat-error').style.display = 'block';
+}
+
+function setInputDisabled(disabled) {
+  document.getElementById('chat-input').disabled = disabled;
+  document.getElementById('chat-send-btn').disabled = disabled;
+}
+
+// ======================================================================
+// 화면 D: 말하기 연습
+// ======================================================================
+function initSpeaking() {
+  state.spIndex = 0;
+  state.stars = 0;
+  renderSpeakingCard();
+  renderProgressTrack();
+  document.getElementById('star-count').textContent = state.stars;
+  document.getElementById('recognized-box').innerHTML = '<span style="color:var(--text-muted);">여기에 인식된 말이 나타나요...</span>';
+  document.getElementById('feedback-box').style.display = 'none';
+  document.getElementById('sp-try-btn').style.display = 'none';
+
+  // Speech Recognition 지원 확인
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    document.getElementById('mic-btn').style.display = 'none';
+    document.getElementById('no-mic-notice').style.display = 'block';
+  } else {
+    document.getElementById('no-mic-notice').style.display = 'none';
+    document.getElementById('mic-btn').style.display = 'flex';
+  }
+}
+
+function renderSpeakingCard() {
+  const expr = state.song.keyExpressions[state.spIndex];
+  document.getElementById('sp-emoji').textContent = expr.emoji;
+  document.getElementById('sp-en').textContent = expr.en;
+  document.getElementById('sp-ko').textContent = expr.ko;
+}
+
+function renderProgressTrack() {
+  const track = document.getElementById('progress-track');
+  track.innerHTML = '';
+  state.song.keyExpressions.forEach((_, i) => {
+    const dot = document.createElement('div');
+    dot.className = 'progress-dot' + (i < state.spIndex ? ' done' : i === state.spIndex ? ' current' : '');
+    track.appendChild(dot);
+  });
+}
+
+function startListening() {
+  if (state.listening) return;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) return;
+
+  const rec = new SpeechRec();
+  rec.lang = 'en-US';
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  state.recognition = rec;
+
+  const micBtn = document.getElementById('mic-btn');
+  const micLabel = document.getElementById('mic-label');
+  const box = document.getElementById('recognized-box');
+  box.classList.remove('has-text');
+  box.innerHTML = '<span style="color:var(--text-muted);">듣고 있어요... 🎙️</span>';
+  document.getElementById('sp-try-btn').style.display = 'none';
+  document.getElementById('feedback-box').style.display = 'none';
+  state.recognized = '';
+
+  rec.onstart = () => {
+    state.listening = true;
+    micBtn.classList.add('listening');
+    micBtn.textContent = '⏹️';
+    micLabel.textContent = '듣고 있어요! 말해보세요 🎤';
+  };
+
+  rec.onresult = (e) => {
+    let interim = '';
+    let final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) final += t;
+      else interim += t;
+    }
+    const display = final || interim;
+    box.innerHTML = `<strong>${escHtml(display)}</strong>`;
+    box.classList.add('has-text');
+    if (final) state.recognized = final.trim();
+  };
+
+  rec.onend = () => {
+    state.listening = false;
+    micBtn.classList.remove('listening');
+    micBtn.textContent = '🎙️';
+    micLabel.textContent = '버튼을 누르고 다시 말해보세요';
+    if (state.recognized) {
+      document.getElementById('sp-try-btn').style.display = 'inline-flex';
+    }
+  };
+
+  rec.onerror = (e) => {
+    state.listening = false;
+    micBtn.classList.remove('listening');
+    micBtn.textContent = '🎙️';
+    micLabel.textContent = '다시 시도해봐요!';
+    if (e.error === 'not-allowed') {
+      document.getElementById('no-mic-notice').style.display = 'block';
+    }
+  };
+
+  rec.start();
+}
+
+async function submitSpeech() {
+  if (!state.recognized) return;
+
+  const expr = state.song.keyExpressions[state.spIndex];
+  const feedbackBox = document.getElementById('feedback-box');
+  const tryBtn = document.getElementById('sp-try-btn');
+
+  feedbackBox.style.display = 'block';
+  feedbackBox.innerHTML = '<span>🤔 피드백을 받아오는 중...</span>';
+  tryBtn.disabled = true;
+
+  const sysPrompt = `학생이 '${expr.en}'을 소리 내어 말했고, 브라우저가 인식한 텍스트는 '${state.recognized}'야. 2~3문장으로 짧고 따뜻한 피드백을 줘: 먼저 시도한 것 자체를 칭찬하고, 잘 맞았으면 신나게 축하해주고, 잘 안 맞았으면 부담 없이 '다시 한 번 해볼까?' 같은 가벼운 제안을 해줘. 절대 점수나 등수를 말하지 마.`;
+
+  try {
+    const feedback = await callFriendy(sysPrompt, [], '피드백 부탁해!');
+    feedbackBox.innerHTML = escHtml(feedback);
+    speakText(feedback);
+  } catch {
+    feedbackBox.innerHTML = '앗! 피드백을 못 받았어요. 하지만 도전한 것만으로도 최고야! 🌟';
+  }
+
+  // 별 +1 (정확도와 무관하게)
+  state.stars++;
+  const starDisplay = document.getElementById('star-display');
+  const starCount = document.getElementById('star-count');
+  starDisplay.classList.remove('star-pop');
+  void starDisplay.offsetWidth;
+  starDisplay.classList.add('star-pop');
+  starCount.textContent = state.stars;
+
+  tryBtn.disabled = false;
+
+  // 잠시 후 다음 표현으로 이동
+  setTimeout(() => {
+    state.spIndex++;
+    if (state.spIndex >= state.song.keyExpressions.length) {
+      goTo('result');
+    } else {
+      renderSpeakingCard();
+      renderProgressTrack();
+      document.getElementById('recognized-box').innerHTML = '<span style="color:var(--text-muted);">여기에 인식된 말이 나타나요...</span>';
+      document.getElementById('recognized-box').classList.remove('has-text');
+      document.getElementById('feedback-box').style.display = 'none';
+      document.getElementById('sp-try-btn').style.display = 'none';
+      state.recognized = '';
+    }
+  }, 3200);
+}
+
+// ======================================================================
+// 화면 E: 결과
+// ======================================================================
+function initResult() {
+  document.getElementById('result-star-num').textContent = state.stars;
+
+  // 별 애니메이션
+  const bigStars = document.getElementById('big-stars');
+  bigStars.innerHTML = '';
+  for (let i = 0; i < state.stars; i++) {
+    const s = document.createElement('span');
+    s.className = 'big-star';
+    s.textContent = '⭐';
+    s.style.animationDelay = (i * 0.12) + 's';
+    bigStars.appendChild(s);
+  }
+  if (state.stars === 0) bigStars.textContent = '😊 다음엔 꼭 별을 모아봐요!';
+
+  // 복습 리스트
+  const list = document.getElementById('review-list');
+  list.innerHTML = '';
+  state.song.keyExpressions.forEach(expr => {
+    const item = document.createElement('div');
+    item.className = 'review-item';
+    item.style.cursor = 'pointer';
+    item.innerHTML = `
+      <span class="review-emoji">${expr.emoji}</span>
+      <div>
+        <div class="review-en">${escHtml(expr.en)}</div>
+        <div class="review-ko">${escHtml(expr.ko)}</div>
+      </div>
+      <span style="margin-left:auto; color:var(--text-muted); font-size:1.3rem;">🔊</span>
+    `;
+    item.addEventListener('click', () => speakText(expr.en));
+    list.appendChild(item);
+  });
+
+  // 진행기록 업데이트
+  try {
+    const prog = JSON.parse(localStorage.getItem(STORAGE_KEY_PROG) || '{}');
+    if (!prog[state.nickname]) prog[state.nickname] = { stars: 0, lastDifficulty: state.difficulty };
+    prog[state.nickname].stars = (prog[state.nickname].stars || 0) + state.stars;
+    prog[state.nickname].lastDifficulty = state.difficulty;
+    localStorage.setItem(STORAGE_KEY_PROG, JSON.stringify(prog));
+  } catch {}
+}
+
+function resetApp() {
+  state.chatHistory = [];
+  state.chatTurns = 0;
+  state.spIndex = 0;
+  state.stars = 0;
+  state.recognized = '';
+  document.getElementById('nickname-input').value = '';
+  goTo('start');
+}
+
+// ======================================================================
+// Gemini API 호출
+// ======================================================================
+async function callFriendy(systemInstruction, history, newUserMessage) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+  const body = {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents: [...history, { role: 'user', parts: [{ text: newUserMessage }] }]
+  };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim()
+    || '음... 다시 말해줄래? (Sorry, can you say that again?)';
+}
+
+// ======================================================================
+// TTS (브라우저 내장 Web Speech)
+// ======================================================================
+function speakText(text) {
+  if (!window.speechSynthesis) return;
+  // AI 응답에서 괄호 안 한글 설명 제거 후 읽기
+  const cleaned = text.replace(/\([^)]*[가-힣][^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(cleaned);
+  utt.lang = 'en-US';
+  utt.rate = 0.9;
+  window.speechSynthesis.speak(utt);
+}
+
+// ======================================================================
+// 유틸
+// ======================================================================
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function escAttr(str) { return escHtml(str); }
+
+// ======================================================================
+// 앱 시작
+// ======================================================================
+init();
+</script>
+</body>
+</html>
